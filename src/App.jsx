@@ -1,9 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import Board from './components/Board'
 import GameStatus from './components/GameStatus'
 import NewGameButton from './components/NewGameButton'
-import Help from './components/Help'
 import GameSetup from './components/GameSetup'
 import OnlineGameSetup from './components/OnlineGameSetup'
 import { calculateWinner, checkDraw } from './utils/gameLogic'
@@ -59,8 +58,20 @@ function App() {
   const [winner, setWinner] = useState(null)
   const [gameOver, setGameOver] = useState(false)
   const [tokenToMoveIndex, setTokenToMoveIndex] = useState(null)
-  const [showHelp, setShowHelp] = useState(false)
   const [isComputerThinking, setIsComputerThinking] = useState(false)
+  const computerMoveTimerRef = useRef(null)
+  const computerRelocationTimerRef = useRef(null)
+  const isProcessingComputerMoveRef = useRef(false)
+  const squaresRef = useRef(squares)
+
+  useEffect(() => {
+    squaresRef.current = squares
+  }, [squares])
+
+  useEffect(() => () => {
+    if (computerMoveTimerRef.current) clearTimeout(computerMoveTimerRef.current)
+    if (computerRelocationTimerRef.current) clearTimeout(computerRelocationTimerRef.current)
+  }, [])
 
   const currentPlayer = xIsNext ? 'X' : 'O'
   const currentPlayerTokenCount = countTokens(squares, currentPlayer)
@@ -168,33 +179,66 @@ function App() {
 
   // Computer AI Logic
   useEffect(() => {
-    if (!isComputerTurn || isComputerThinking || isRelocating || gameOver || !difficulty) return
+    if (!isComputerTurn) {
+      setIsComputerThinking(false)
+      isProcessingComputerMoveRef.current = false
+      return
+    }
+
+    if (isProcessingComputerMoveRef.current || isRelocating || gameOver || !difficulty) return
+
+    isProcessingComputerMoveRef.current = true
     setIsComputerThinking(true)
-    const timer = setTimeout(() => {
-      const currentSquares = squares
-      const move = getComputerMove(currentSquares, 'O', difficulty)
-      if (move) {
+
+    computerMoveTimerRef.current = setTimeout(() => {
+      try {
+        const currentSquares = squaresRef.current
+        const move = getComputerMove(currentSquares, 'O', difficulty)
+        if (!move) {
+          setIsComputerThinking(false)
+          isProcessingComputerMoveRef.current = false
+          return
+        }
+
         if (move.type === 'place') {
           const newSquares = [...currentSquares]
           newSquares[move.to] = 'O'
+          setIsComputerThinking(false)
+          isProcessingComputerMoveRef.current = false
           finalizeMove(newSquares)
-        } else {
-          setTokenToMoveIndex(move.from)
-          const newSquares = [...currentSquares]
-          newSquares[move.from] = null
-          setSquares(newSquares)
-          setTimeout(() => {
-            const finalSquares = [...newSquares]
-            finalSquares[move.to] = 'O'
-            finalizeMove(finalSquares)
-          }, 300)
+          return
         }
-      } else {
+
+        setTokenToMoveIndex(move.from)
+        const newSquares = [...currentSquares]
+        newSquares[move.from] = null
+        setSquares(newSquares)
+        computerRelocationTimerRef.current = setTimeout(() => {
+          const finalSquares = [...newSquares]
+          finalSquares[move.to] = 'O'
+          setIsComputerThinking(false)
+          isProcessingComputerMoveRef.current = false
+          finalizeMove(finalSquares)
+          computerRelocationTimerRef.current = null
+        }, 300)
+      } catch (error) {
+        console.error('Error in computer move:', error)
         setIsComputerThinking(false)
+        isProcessingComputerMoveRef.current = false
+      } finally {
+        computerMoveTimerRef.current = null
       }
     }, 500)
-    return () => clearTimeout(timer)
-  }, [isComputerTurn, isComputerThinking, isRelocating, gameOver, difficulty])
+
+    return () => {
+      if (computerMoveTimerRef.current) {
+        clearTimeout(computerMoveTimerRef.current)
+        computerMoveTimerRef.current = null
+      }
+    }
+  // finalizeMove intentionally uses the state captured when this turn begins.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isComputerTurn, isRelocating, gameOver, difficulty])
 
   const handleSquareClick = (index) => {
     if (gameOver || isComputerTurn) return
