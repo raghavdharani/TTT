@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import clsx from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
-export function MysticalButton({ className, children, variant = 'primary', ...props }) {
+export function MysticalButton({ className, children, variant = 'primary', disabled, ...props }) {
     const baseStyles = 'relative overflow-hidden rounded-xl font-medium transition-all duration-300 flex items-center justify-center';
 
     const variants = {
@@ -14,9 +14,10 @@ export function MysticalButton({ className, children, variant = 'primary', ...pr
 
     return (
         <motion.button
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
+            whileHover={disabled ? {} : { y: -2 }}
+            whileTap={disabled ? {} : { scale: 0.98 }}
             className={twMerge(clsx(baseStyles, variants[variant], className))}
+            disabled={disabled}
             {...props}
         >
             {/* Underlying glow layer for primary buttons */}

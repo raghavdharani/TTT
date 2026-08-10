@@ -86,8 +86,8 @@ describe('Board Component', () => {
   })
 
   test('disables player tokens that cannot move', () => {
-    // Token at index 4 (center) surrounded by tokens - cannot move
-    const squares = ['X', 'O', 'X', 'O', 'X', 'O', null, null, null]
+    // Token at index 4 (center) surrounded orthogonally - cannot move
+    const squares = ['X', 'O', 'X', 'O', 'X', 'O', null, 'O', null]
     renderBoard({
       squares,
       currentPlayerTokenCount: 3,
@@ -97,7 +97,7 @@ describe('Board Component', () => {
     // Token at index 4 is surrounded, cannot move
     expect(buttons[4]).toBeDisabled()
     // Other tokens can move
-    expect(buttons[0]).toBeEnabled() // Has adjacent empty square
+    expect(buttons[0]).toBeDisabled()
   })
 
   test('disables empty squares when player is at token limit', () => {
@@ -142,4 +142,3 @@ describe('Board Component', () => {
     })
   })
 })
-

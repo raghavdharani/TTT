@@ -155,19 +155,18 @@ export const applyMove = (squares, moveType, player, fromIndex, toIndex, current
       break;
 
     case 'pickup':
-      newSquares[fromIndex] = null;
       newTokenToMoveIndex = fromIndex;
       shouldSwitchTurn = false; // Picking up doesn't complete the turn
       break;
 
     case 'relocate':
+      newSquares[fromIndex] = null;
       newSquares[toIndex] = player;
       newTokenToMoveIndex = null;
       shouldSwitchTurn = true; // Relocating completes the turn
       break;
 
     case 'cancel-relocate':
-      newSquares[fromIndex] = player;
       newTokenToMoveIndex = null;
       shouldSwitchTurn = false; // Canceling doesn't complete the turn
       break;
@@ -230,5 +229,4 @@ export const validateAndApplyMove = (squares, moveType, player, fromIndex, toInd
     ...result,
   };
 };
-
 

@@ -47,7 +47,7 @@ describe('Square Component', () => {
     expect(button).toBeDisabled()
   })
 
-  test('does not call onClick when occupied', async () => {
+  test('allows an enabled occupied token to be selected for shifting', async () => {
     const user = userEvent.setup()
     const handleClick = jest.fn()
     render(<Square value="X" onClick={handleClick} disabled={false} index={0} />)
@@ -55,7 +55,7 @@ describe('Square Component', () => {
     const button = screen.getByRole('button')
     await user.click(button)
     
-    expect(handleClick).not.toHaveBeenCalled()
+    expect(handleClick).toHaveBeenCalledTimes(1)
   })
 
   test('has correct ARIA attributes', () => {
@@ -66,4 +66,3 @@ describe('Square Component', () => {
     expect(button).toHaveAttribute('aria-disabled', 'true')
   })
 })
-

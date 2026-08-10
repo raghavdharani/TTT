@@ -100,13 +100,43 @@ const cleanupRoom = (roomId) => {
   }
 };
 
+const leaveCurrentRoom = (socket, notify = true) => {
+  const playerInfo = players.get(socket.id);
+  if (!playerInfo) return;
+  const room = rooms.get(playerInfo.roomId);
+  if (room) {
+    room.players = room.players.filter((player) => player.id !== socket.id);
+    socket.leave(room.id);
+    if (notify && room.players.length) {
+      socket.to(room.id).emit('player-left', { remainingPlayers: room.players.length });
+    }
+    cleanupRoom(room.id);
+  }
+  players.delete(socket.id);
+};
+
+const emitGameError = (socket, message) => socket.emit('game-error', { message });
+
+const getSeriesWinner = (room) => {
+  if (room.gameMode === 1) return null;
+  const needed = Math.ceil(room.gameMode / 2);
+  if (room.gameState.xWins >= needed) return 'X';
+  if (room.gameState.oWins >= needed) return 'O';
+  if (room.gameState.currentGame >= room.gameMode) {
+    if (room.gameState.xWins > room.gameState.oWins) return 'X';
+    if (room.gameState.oWins > room.gameState.xWins) return 'O';
+    return 'draw';
+  }
+  return null;
+};
+
+const getStarterForRound = (room, roundNumber) => (
+  roundNumber % 2 === 1 ? room.startingPlayer : room.startingPlayer === 'X' ? 'O' : 'X'
+);
+
 io.on('connection', (socket) => {
   console.log(`Player connected: ${socket.id}`);
   console.log(`Connection from origin: ${socket.handshake.headers.origin || 'no origin'}`);
-  
-  socket.on('disconnect', (reason) => {
-    console.log(`Player disconnected: ${socket.id}, reason: ${reason}`);
-  });
   
   socket.on('error', (error) => {
     console.error(`Socket error for ${socket.id}:`, error);
@@ -114,11 +144,15 @@ io.on('connection', (socket) => {
 
   // Create a new room
   socket.on('create-room', ({ gameMode, startingPlayer }) => {
-    const roomId = generateRoomId();
+    leaveCurrentRoom(socket, false);
+    const safeGameMode = [1, 3, 5].includes(Number(gameMode)) ? Number(gameMode) : 1;
+    const safeStartingPlayer = ['X', 'O'].includes(startingPlayer) ? startingPlayer : 'X';
+    let roomId = generateRoomId();
+    while (rooms.has(roomId)) roomId = generateRoomId();
     const room = {
       id: roomId,
-      gameMode: gameMode || 1,
-      startingPlayer: startingPlayer || 'X',
+      gameMode: safeGameMode,
+      startingPlayer: safeStartingPlayer,
       players: [
         {
           id: socket.id,
@@ -128,7 +162,7 @@ io.on('connection', (socket) => {
       ],
       gameState: {
         squares: Array(9).fill(null),
-        xIsNext: startingPlayer === 'X',
+        xIsNext: safeStartingPlayer === 'X',
         winner: null,
         gameOver: false,
         tokenToMoveIndex: null,
@@ -150,18 +184,24 @@ io.on('connection', (socket) => {
 
   // Join an existing room
   socket.on('join-room', ({ roomId }) => {
-    const room = rooms.get(roomId);
+    const normalizedRoomId = typeof roomId === 'string' ? roomId.trim().toUpperCase() : '';
+    if (!/^[A-Z0-9]{6}$/.test(normalizedRoomId)) {
+      emitGameError(socket, 'Enter a valid six-character room code.');
+      return;
+    }
+    const room = rooms.get(normalizedRoomId);
 
     if (!room) {
-      socket.emit('error', { message: 'Room not found' });
+      emitGameError(socket, 'That room no longer exists. Ask the host for a new code.');
       return;
     }
 
     if (room.players.length >= 2) {
-      socket.emit('error', { message: 'Room is full' });
+      emitGameError(socket, 'That room already has two players.');
       return;
     }
 
+    leaveCurrentRoom(socket, false);
     // Add second player as 'O'
     room.players.push({
       id: socket.id,
@@ -169,65 +209,42 @@ io.on('connection', (socket) => {
       ready: false,
     });
 
-    players.set(socket.id, { roomId, playerId: socket.id });
-    socket.join(roomId);
+    players.set(socket.id, { roomId: room.id, playerId: socket.id });
+    socket.join(room.id);
 
     // Notify both players
-    io.to(roomId).emit('player-joined', {
-      roomId,
+    io.to(room.id).emit('player-joined', {
+      roomId: room.id,
       players: room.players.map((p) => ({ id: p.id, symbol: p.symbol })),
       gameState: room.gameState,
     });
 
-    console.log(`Player ${socket.id} joined room ${roomId}`);
-    
-    // If both players are already in the room, they can start playing
-    // The game will start when both players are ready
+    console.log(`Player ${socket.id} joined room ${room.id}`);
+
+    // Starting immediately avoids a client-ready race where one browser can
+    // miss the other browser's readiness event.
+    io.to(room.id).emit('game-start', {
+      roomId: room.id,
+      gameState: room.gameState,
+      players: room.players.map((player) => ({ id: player.id, symbol: player.symbol })),
+      gameMode: room.gameMode,
+      startingPlayer: room.startingPlayer,
+    });
   });
-
-  // Player ready
-  socket.on('player-ready', () => {
-    const playerInfo = players.get(socket.id);
-    if (!playerInfo) return;
-
-    const room = rooms.get(playerInfo.roomId);
-    if (!room) return;
-
-    const player = room.players.find((p) => p.id === socket.id);
-    if (player) {
-      player.ready = true;
-    }
-
-    // If both players are in the room and ready, start the game
-    const allReady = room.players.length === 2 && room.players.every((p) => p.ready);
-    if (allReady) {
-      // Reset ready states for next game
-      room.players.forEach((p) => { p.ready = false; });
-      
-      io.to(room.id).emit('game-start', {
-        roomId: room.id,
-        gameState: room.gameState,
-        players: room.players.map((p) => ({ id: p.id, symbol: p.symbol })),
-        gameMode: room.gameMode,
-        startingPlayer: room.startingPlayer,
-      });
-    }
-  });
-
 
   // Make a move
   socket.on('make-move', ({ moveType, fromIndex, toIndex }) => {
     const playerInfo = players.get(socket.id);
     if (!playerInfo) {
       console.error(`[make-move] Player ${socket.id} not found in players map. Current players:`, Array.from(players.keys()));
-      socket.emit('error', { message: 'Not in a room' });
+      emitGameError(socket, 'You are no longer in this room. Return to online setup.');
       return;
     }
 
     const room = rooms.get(playerInfo.roomId);
     if (!room) {
       console.error(`[make-move] Room ${playerInfo.roomId} not found for player ${socket.id}. Available rooms:`, Array.from(rooms.keys()));
-      socket.emit('error', { message: 'Room not found' });
+      emitGameError(socket, 'This room is no longer available.');
       return;
     }
 
@@ -235,18 +252,18 @@ io.on('connection', (socket) => {
     if (!player) {
       console.error(`[make-move] Player ${socket.id} not found in room ${playerInfo.roomId}. Room players:`, room.players.map(p => p.id));
       // Don't try to auto-rejoin - this indicates a serious state issue
-      socket.emit('error', { message: 'Player not found in room' });
+      emitGameError(socket, 'Your player session expired. Rejoin the room.');
       return;
     }
 
     const currentPlayer = room.gameState.xIsNext ? 'X' : 'O';
     if (player.symbol !== currentPlayer) {
-      socket.emit('error', { message: 'Not your turn' });
+      emitGameError(socket, 'Wait for your opponent to move.');
       return;
     }
 
     if (room.gameState.gameOver) {
-      socket.emit('error', { message: 'Game is over' });
+      emitGameError(socket, 'This round is already over.');
       return;
     }
 
@@ -261,7 +278,7 @@ io.on('connection', (socket) => {
     );
 
     if (!result.valid) {
-      socket.emit('error', { message: result.error });
+      emitGameError(socket, result.error);
       return;
     }
 
@@ -281,9 +298,11 @@ io.on('connection', (socket) => {
       } else {
         room.gameState.oWins++;
       }
+      room.gameState.seriesWinner = getSeriesWinner(room);
     } else if (isDraw) {
       room.gameState.winner = 'draw';
       room.gameState.gameOver = true;
+      room.gameState.seriesWinner = getSeriesWinner(room);
     } else {
       // Only switch turns if the move should switch turns (place and relocate do, pickup and cancel don't)
       if (result.shouldSwitchTurn) {
@@ -305,12 +324,20 @@ io.on('connection', (socket) => {
     const room = rooms.get(playerInfo.roomId);
     if (!room) return;
 
+    if (!room.gameState.gameOver) {
+      emitGameError(socket, 'Finish the current round first.');
+      return;
+    }
+
+    const isNewSeries = Boolean(room.gameState.seriesWinner) || room.gameMode === 1;
+    const nextGameNumber = isNewSeries ? 1 : room.gameState.currentGame + 1;
+    if (isNewSeries) {
+      room.gameState.xWins = 0;
+      room.gameState.oWins = 0;
+    }
+
     // Alternate starting player
-    const nextGameNumber = room.gameState.currentGame + 1;
-    const shouldStartWithOriginal = nextGameNumber % 2 === 1;
-    const nextStartingPlayer = shouldStartWithOriginal
-      ? room.startingPlayer
-      : room.startingPlayer === 'X' ? 'O' : 'X';
+    const nextStartingPlayer = getStarterForRound(room, nextGameNumber);
 
     room.gameState = {
       squares: Array(9).fill(null),
@@ -337,11 +364,11 @@ io.on('connection', (socket) => {
     const room = rooms.get(playerInfo.roomId);
     if (!room) return;
 
-    const currentPlayer = room.gameState.xIsNext ? 'X' : 'O';
+    const roundStarter = getStarterForRound(room, room.gameState.currentGame);
     room.gameState = {
       ...room.gameState,
       squares: Array(9).fill(null),
-      xIsNext: currentPlayer === 'X',
+      xIsNext: roundStarter === 'X',
       winner: null,
       gameOver: false,
       tokenToMoveIndex: null,
@@ -352,21 +379,11 @@ io.on('connection', (socket) => {
     });
   });
 
+  socket.on('leave-room', () => leaveCurrentRoom(socket));
+
   // Handle disconnection
   socket.on('disconnect', () => {
-    const playerInfo = players.get(socket.id);
-    if (playerInfo) {
-      const room = rooms.get(playerInfo.roomId);
-      if (room) {
-        room.players = room.players.filter((p) => p.id !== socket.id);
-        io.to(room.id).emit('player-left', {
-          playerId: socket.id,
-          remainingPlayers: room.players.length,
-        });
-        cleanupRoom(playerInfo.roomId);
-      }
-      players.delete(socket.id);
-    }
+    leaveCurrentRoom(socket);
     console.log(`Player disconnected: ${socket.id}`);
   });
 });
