@@ -7,7 +7,7 @@ import GameSetup from './components/GameSetup'
 import OnlineGameSetup from './components/OnlineGameSetup'
 import { calculateWinner, checkDraw } from './utils/gameLogic'
 import { getComputerMove } from './utils/ai'
-import { ArrowLeft, Move, Sparkles } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 
 const TOKEN_LIMIT = 3
 
@@ -462,13 +462,6 @@ function App() {
                 <Board squares={squares} onSquareClick={handleSquareClick} gameOver={gameOver} currentPlayer={currentPlayer} currentPlayerTokenCount={currentPlayerTokenCount} tokenToMoveIndex={tokenToMoveIndex} tokenLimit={TOKEN_LIMIT} canTokenMove={canTokenMove} isAdjacent={isAdjacent} isComputerTurn={isComputerTurn} lastMove={lastMove} />
                 <NewGameButton onReset={handleReset} onNextGame={handleNextGame} gameOver={gameOver} seriesWinner={seriesWinner} gameMode={gameMode} />
               </div>
-              <aside className="game-guide">
-                <div className="guide-label"><Sparkles size={15} /> The shift</div>
-                <h3>Three tokens change the game.</h3>
-                <p>Once yours are on the board, select a token and move it one adjacent space. Diagonal shifts are never allowed.</p>
-                <div className={`guide-step ${!canPlaceNewToken || isRelocating ? 'active' : ''}`}><Move size={18} /><span><b>{isRelocating ? 'Now choose a lit space' : 'Watch for the shift phase'}</b><small>The board marks every legal move.</small></span></div>
-                <div className="motion-note">Motion: Focused · event-based</div>
-              </aside>
             </div>
           </motion.div>
         )}

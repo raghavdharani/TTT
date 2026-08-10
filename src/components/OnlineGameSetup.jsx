@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { ArrowLeft, Check, Clipboard, Link2, RefreshCw, Users } from 'lucide-react'
-import { disconnectSocket, getSocket, getSocketUrl } from '../utils/socket'
+import { disconnectSocket, getSocket } from '../utils/socket'
 import MysticalButton from './ui/MysticalButton'
 import Token from './ui/Token'
 
@@ -25,8 +25,8 @@ function OnlineGameSetup({ onStart, onCancel }) {
     const socket = getSocket()
     socketRef.current = socket
     const connected = () => { setConnection('connected'); setError(null) }
-    const disconnected = () => { setConnection('offline'); setBusy(false) }
-    const failed = () => { setConnection('offline'); setBusy(false); setError('Online play is temporarily unavailable.') }
+    const disconnected = () => { setConnection('offline'); setBusy(false); setError(null) }
+    const failed = () => { setConnection('offline'); setBusy(false); setError(null) }
     const roomCreated = ({ roomId: id, playerSymbol: symbol }) => {
       roomRef.current = id; symbolRef.current = symbol
       setRoomId(id); setPlayerSymbol(symbol); setWaiting(true); setBusy(false); setError(null)
@@ -140,7 +140,6 @@ function OnlineGameSetup({ onStart, onCancel }) {
       </AnimatePresence>
       {error && <div className="online-error">{error}</div>}
       {mode && <button type="button" className="online-back" onClick={() => { setMode(null); setError(null) }}>Choose another option</button>}
-      {!import.meta.env.VITE_SOCKET_URL && <details className="dev-server"><summary>Local server details</summary><code>{getSocketUrl()}</code></details>}
     </main>
   )
 }

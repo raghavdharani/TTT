@@ -7,12 +7,12 @@ describe('GameSetup', () => {
   test('shows clear play modes and requires only a mode', async () => {
     const user = userEvent.setup()
     render(<GameSetup onStart={() => {}} />)
-    expect(screen.getByRole('button', { name: /pass & play/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /pass & play/i })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /computer/i })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /online/i })).toBeInTheDocument()
     const start = screen.getByRole('button', { name: /start match/i })
     expect(start).toBeDisabled()
-    await user.click(screen.getByRole('button', { name: /pass & play/i }))
+    await user.click(screen.getByRole('button', { name: /computer/i }))
     expect(start).toBeEnabled()
   })
 

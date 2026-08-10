@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bot, ChevronDown, Globe2, Info, Users } from 'lucide-react'
+import { Bot, ChevronDown, Globe2, Info } from 'lucide-react'
 import MysticalButton from './ui/MysticalButton'
 
 const modes = [
-  { id: '2player', label: 'Pass & Play', detail: 'Share this screen', icon: Users },
   { id: 'computer', label: 'Computer', detail: 'Play the AI', icon: Bot },
   { id: 'online', label: 'Online', detail: 'Invite a friend', icon: Globe2 },
 ]
@@ -28,7 +27,7 @@ function GameSetup({ onStart }) {
       <header className="brand-lockup">
         <div className="brand-mark" aria-hidden="true"><span /><span /><span /></div>
         <h1>Shift<span>TacToe</span></h1>
-        <p>Place three. Then shift the board.</p>
+        <p>Place three tokens, then shift one space to make a line.</p>
       </header>
 
       <section className="setup-panel">
@@ -63,7 +62,7 @@ function GameSetup({ onStart }) {
             >
               <span>Quick match</span><i />
               <span>You start as X</span><i />
-              <span>{playMode === 'computer' ? 'Hard AI' : 'Same device'}</span>
+              <span>Hard AI</span>
             </motion.div>
           )}
         </AnimatePresence>
@@ -81,16 +80,14 @@ function GameSetup({ onStart }) {
                   animate={{ height: 'auto', opacity: 1 }}
                   exit={{ height: 0, opacity: 0 }}
                 >
-                  {playMode === 'computer' && (
-                    <fieldset>
-                      <legend>Computer strength</legend>
-                      <div className="segmented-control">
-                        {['easy', 'hard', 'insane'].map((level) => (
-                          <button key={level} type="button" className={difficulty === level ? 'active' : ''} onClick={() => setDifficulty(level)}>{level}</button>
-                        ))}
-                      </div>
-                    </fieldset>
-                  )}
+                  <fieldset>
+                    <legend>Computer strength</legend>
+                    <div className="segmented-control">
+                      {['easy', 'hard', 'insane'].map((level) => (
+                        <button key={level} type="button" className={difficulty === level ? 'active' : ''} onClick={() => setDifficulty(level)}>{level}</button>
+                      ))}
+                    </div>
+                  </fieldset>
                   <fieldset>
                     <legend>Match length</legend>
                     <div className="segmented-control">
@@ -105,7 +102,7 @@ function GameSetup({ onStart }) {
                     <legend>First move</legend>
                     <div className="segmented-control two-up">
                       <button type="button" className={startingPlayer === 'X' ? 'active' : ''} onClick={() => setStartingPlayer('X')}>You · X</button>
-                      <button type="button" className={startingPlayer === 'O' ? 'active' : ''} onClick={() => setStartingPlayer('O')}>{playMode === 'computer' ? 'Computer' : 'Player O'} · O</button>
+                      <button type="button" className={startingPlayer === 'O' ? 'active' : ''} onClick={() => setStartingPlayer('O')}>Computer · O</button>
                     </div>
                   </fieldset>
                 </motion.div>
