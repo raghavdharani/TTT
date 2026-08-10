@@ -11,6 +11,7 @@ export default {
     '**/__tests__/**/*.(js|jsx)',
     '**/*.(test|spec).(js|jsx)',
   ],
+  testPathIgnorePatterns: ['/node_modules/', '/server/'],
   collectCoverageFrom: [
     'src/**/*.(js|jsx)',
     '!src/main.jsx',

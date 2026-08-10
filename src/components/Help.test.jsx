@@ -49,7 +49,7 @@ describe('Help Component', () => {
     const handleClose = jest.fn()
     render(<Help isOpen={true} onClose={handleClose} />)
     
-    const backdrop = screen.getByRole('dialog').parentElement
+    const backdrop = screen.getByRole('dialog')
     await user.click(backdrop)
     
     expect(handleClose).toHaveBeenCalledTimes(1)
@@ -73,4 +73,3 @@ describe('Help Component', () => {
     expect(dialog).toHaveAttribute('aria-labelledby', 'help-title')
   })
 })
-

@@ -7,6 +7,7 @@ import GameSetup from './components/GameSetup'
 import OnlineGameSetup from './components/OnlineGameSetup'
 import { calculateWinner, checkDraw } from './utils/gameLogic'
 import { getComputerMove } from './utils/ai'
+import { ArrowLeft } from 'lucide-react'
 
 const TOKEN_LIMIT = 3
 
@@ -45,6 +46,7 @@ function App() {
   const [socket, setSocket] = useState(null)
   const [onlinePlayerSymbol, setOnlinePlayerSymbol] = useState(null)
   const [roomId, setRoomId] = useState(null)
+  const [onlineNotice, setOnlineNotice] = useState(null)
 
   // Series state
   const [currentGame, setCurrentGame] = useState(1)
@@ -59,6 +61,7 @@ function App() {
   const [gameOver, setGameOver] = useState(false)
   const [tokenToMoveIndex, setTokenToMoveIndex] = useState(null)
   const [isComputerThinking, setIsComputerThinking] = useState(false)
+  const [lastMove, setLastMove] = useState(null)
   const computerMoveTimerRef = useRef(null)
   const computerRelocationTimerRef = useRef(null)
   const isProcessingComputerMoveRef = useRef(false)
@@ -79,13 +82,15 @@ function App() {
   const canPlaceNewToken = currentPlayerTokenCount < TOKEN_LIMIT
 
   const isComputerTurn = playMode === 'computer' && currentPlayer === 'O' && !gameOver
-  const isOnlineTurn = playMode === 'online' && currentPlayer === onlinePlayerSymbol && !gameOver
-
   // Online Game Listeners
   useEffect(() => {
     if (playMode !== 'online' || !socket) return
 
     const handleGameStateUpdated = ({ gameState }) => {
+      const previous = squaresRef.current
+      const from = previous.findIndex((value, index) => value && gameState.squares[index] === null)
+      const to = gameState.squares.findIndex((value, index) => value && previous[index] === null)
+      if (from >= 0 && to >= 0) setLastMove({ from, to, player: gameState.squares[to] })
       setSquares(gameState.squares)
       setXIsNext(gameState.xIsNext)
       setWinner(gameState.winner)
@@ -115,20 +120,28 @@ function App() {
     }
 
     const handlePlayerLeft = () => {
-      alert('Opponent disconnected')
-      handleBackToSetup()
+      setOnlineNotice('Your opponent left the room. Return to settings to start another match.')
     }
+
+    const handleGameError = ({ message }) => setOnlineNotice(message || 'The online game could not complete that action.')
+    const handleOnlineDisconnect = () => setOnlineNotice('Connection lost. Socket.IO will retry automatically.')
 
     socket.on('game-state-updated', handleGameStateUpdated)
     socket.on('new-game-started', handleNewGameStarted)
     socket.on('game-reset', handleGameReset)
     socket.on('player-left', handlePlayerLeft)
+    socket.on('game-error', handleGameError)
+    socket.on('error', handleGameError)
+    socket.on('disconnect', handleOnlineDisconnect)
 
     return () => {
       socket.off('game-state-updated', handleGameStateUpdated)
       socket.off('new-game-started', handleNewGameStarted)
       socket.off('game-reset', handleGameReset)
       socket.off('player-left', handlePlayerLeft)
+      socket.off('game-error', handleGameError)
+      socket.off('error', handleGameError)
+      socket.off('disconnect', handleOnlineDisconnect)
     }
   }, [playMode, socket])
 
@@ -210,12 +223,11 @@ function App() {
         }
 
         setTokenToMoveIndex(move.from)
-        const newSquares = [...currentSquares]
-        newSquares[move.from] = null
-        setSquares(newSquares)
         computerRelocationTimerRef.current = setTimeout(() => {
-          const finalSquares = [...newSquares]
+          const finalSquares = [...currentSquares]
+          finalSquares[move.from] = null
           finalSquares[move.to] = 'O'
+          setLastMove({ from: move.from, to: move.to, player: 'O' })
           setIsComputerThinking(false)
           isProcessingComputerMoveRef.current = false
           finalizeMove(finalSquares)
@@ -257,26 +269,24 @@ function App() {
     }
 
     if (isRelocating) {
-      if (valueAtIndex !== null) return
-
       // Cancel Selection (Same Token Clicked)
       if (index === tokenToMoveIndex) {
         if (playMode === 'online') {
           emitMove('cancel-relocate', index, null) // Optimistic update handled by server response
         } else {
-          newSquares[index] = currentPlayer
-          setSquares(newSquares)
           setTokenToMoveIndex(null)
         }
         return
       }
 
-      if (!isAdjacent(tokenToMoveIndex, index)) return
+      if (valueAtIndex !== null || !isAdjacent(tokenToMoveIndex, index)) return
 
       if (playMode === 'online') {
         emitMove('relocate', tokenToMoveIndex, index)
       } else {
+        newSquares[tokenToMoveIndex] = null
         newSquares[index] = currentPlayer
+        setLastMove({ from: tokenToMoveIndex, to: index, player: currentPlayer })
         finalizeMove(newSquares)
       }
       return
@@ -289,8 +299,6 @@ function App() {
       if (playMode === 'online') {
         emitMove('pickup', index, null)
       } else {
-        newSquares[index] = null
-        setSquares(newSquares)
         setTokenToMoveIndex(index)
       }
       return
@@ -307,7 +315,7 @@ function App() {
     }
   }
 
-  const handleGameStart = (newPlayMode, mode, startingPlayer, newDifficulty, newRoomId, newSocket, symbol) => {
+  const handleGameStart = (newPlayMode, mode, startingPlayer, newDifficulty, newRoomId, newSocket, symbol, initialGameState) => {
     setPlayMode(newPlayMode)
     setDifficulty(newDifficulty)
     setGameMode(mode)
@@ -323,7 +331,14 @@ function App() {
       setRoomId(newRoomId)
       setSocket(newSocket)
       setOnlinePlayerSymbol(symbol)
-      // Game state will be synced via socket events
+      setOnlineNotice(null)
+      if (initialGameState) {
+        setSquares(initialGameState.squares)
+        setXIsNext(initialGameState.xIsNext)
+        setWinner(initialGameState.winner)
+        setGameOver(initialGameState.gameOver)
+        setTokenToMoveIndex(initialGameState.tokenToMoveIndex)
+      }
     } else {
       startNewGame(startingPlayer)
     }
@@ -335,11 +350,18 @@ function App() {
     setWinner(null)
     setGameOver(false)
     setTokenToMoveIndex(null)
+    setLastMove(null)
   }
 
   const handleNextGame = () => {
-    if (seriesWinner || (gameMode === 1 && gameOver)) {
-      handleBackToSetup()
+    if (seriesWinner) {
+      setCurrentGame(1)
+      setXWins(0)
+      setOWins(0)
+      setSeriesWinner(null)
+      startNewGame(seriesStartingPlayer)
+    } else if (gameMode === 1 && gameOver) {
+      startNewGame(seriesStartingPlayer)
     } else {
       if (playMode === 'online') {
         socket.emit('start-new-game')
@@ -364,6 +386,10 @@ function App() {
   }
 
   const handleBackToSetup = () => {
+    if (playMode === 'online' && socket) {
+      socket.emit('leave-room')
+      socket.disconnect()
+    }
     setShowSetup(true)
     setPlayMode(null)
     setDifficulty(null)
@@ -376,6 +402,7 @@ function App() {
     setRoomId(null)
     setSocket(null)
     setOnlinePlayerSymbol(null)
+    setOnlineNotice(null)
     setSquares(Array(9).fill(null))
     setWinner(null)
     setGameOver(false)
@@ -383,12 +410,8 @@ function App() {
   }
 
   return (
-    <div className="min-h-screen bg-navy-900 text-white flex flex-col items-center justify-center p-4 relative overflow-hidden">
-      {/* Background Ambient Effects */}
-      <div className="absolute top-0 left-0 w-full h-full pointer-events-none overflow-hidden">
-        <div className="absolute top-[-10%] left-[-10%] w-[50%] h-[50%] bg-primary-glow/10 rounded-full blur-[100px]" />
-        <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-blue-600/10 rounded-full blur-[100px]" />
-      </div>
+    <div className="app-shell">
+      <div className="shift-grid" aria-hidden="true" />
 
       <AnimatePresence mode="wait">
         {showSetup ? (
@@ -397,7 +420,7 @@ function App() {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="z-10 w-full flex justify-center"
+            className="screen-layer setup-layer"
           >
             {/* If playMode is online, show Online Setup, else show Main Setup */}
             {playMode === 'online' ? (
@@ -419,67 +442,27 @@ function App() {
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
-            className="w-full max-w-md flex flex-col items-center z-10"
+            className="screen-layer game-screen"
           >
-            {/* Header / Title */}
-            <div className="mb-6 text-center">
-              <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-300 to-purple-300 drop-shadow-sm">
-                ShiftTacToe
-              </h1>
+            <header className="game-header">
+              <button type="button" className="back-button" onClick={handleBackToSetup}><ArrowLeft size={18} /> <span>Settings</span></button>
+              <div className="mini-brand"><span>Shift</span>TacToe</div>
               {playMode === 'online' && (
-                <div className="text-xs text-blue-300/60 mt-1 flex items-center justify-center gap-2">
+                <div className="room-pill">
                   <span>Room: {roomId}</span>
-                  <span className="w-1 h-1 bg-white/20 rounded-full" />
                   <span>You: {onlinePlayerSymbol}</span>
                 </div>
               )}
+            </header>
+
+            <div className="game-layout">
+              <div className="board-column">
+                {onlineNotice && <div className="game-notice"><span>{onlineNotice}</span><button type="button" onClick={() => setOnlineNotice(null)}>Dismiss</button></div>}
+                <GameStatus currentPlayer={currentPlayer} winner={winner} gameOver={gameOver} isRelocating={isRelocating} canPlaceNewToken={canPlaceNewToken} currentPlayerTokenCount={currentPlayerTokenCount} tokenLimit={TOKEN_LIMIT} gameMode={gameMode} currentGame={currentGame} xWins={xWins} oWins={oWins} seriesWinner={seriesWinner} isComputerTurn={isComputerTurn} isComputerThinking={isComputerThinking} />
+                <Board squares={squares} onSquareClick={handleSquareClick} gameOver={gameOver} currentPlayer={currentPlayer} currentPlayerTokenCount={currentPlayerTokenCount} tokenToMoveIndex={tokenToMoveIndex} tokenLimit={TOKEN_LIMIT} canTokenMove={canTokenMove} isAdjacent={isAdjacent} isComputerTurn={isComputerTurn} lastMove={lastMove} />
+                <NewGameButton onReset={handleReset} onNextGame={handleNextGame} gameOver={gameOver} seriesWinner={seriesWinner} gameMode={gameMode} />
+              </div>
             </div>
-
-            <GameStatus
-              currentPlayer={currentPlayer}
-              winner={winner}
-              gameOver={gameOver}
-              isRelocating={isRelocating}
-              canPlaceNewToken={canPlaceNewToken}
-              currentPlayerTokenCount={currentPlayerTokenCount}
-              tokenLimit={TOKEN_LIMIT}
-              gameMode={gameMode}
-              currentGame={currentGame}
-              xWins={xWins}
-              oWins={oWins}
-              seriesWinner={seriesWinner}
-              isComputerTurn={isComputerTurn}
-              isComputerThinking={isComputerThinking}
-              playMode={playMode}
-              onlinePlayerSymbol={onlinePlayerSymbol}
-            />
-
-            <Board
-              squares={squares}
-              onSquareClick={handleSquareClick}
-              gameOver={gameOver}
-              currentPlayer={currentPlayer}
-              currentPlayerTokenCount={currentPlayerTokenCount}
-              tokenToMoveIndex={tokenToMoveIndex}
-              tokenLimit={TOKEN_LIMIT}
-              canTokenMove={canTokenMove}
-              isAdjacent={isAdjacent}
-              isComputerTurn={isComputerTurn}
-              // Online props
-              playMode={playMode}
-              isOnlineTurn={isOnlineTurn}
-              onlinePlayerSymbol={onlinePlayerSymbol}
-            />
-
-            <NewGameButton
-              onReset={handleReset}
-              onNextGame={handleNextGame}
-              // Add explicit Back handler for Online mode or general exit
-              onBack={handleBackToSetup}
-              gameOver={gameOver}
-              seriesWinner={seriesWinner}
-              gameMode={gameMode}
-            />
           </motion.div>
         )}
       </AnimatePresence>

@@ -1,93 +1,42 @@
-import GlassCard from './ui/GlassCard';
+import Token from './ui/Token'
 
-function GameStatus({
-  currentPlayer,
-  winner,
-  gameOver,
-  isRelocating,
-  canPlaceNewToken,
-  currentPlayerTokenCount,
-  tokenLimit,
-  gameMode,
-  currentGame,
-  xWins,
-  oWins,
-  seriesWinner,
-  isComputerTurn,
-  isComputerThinking,
-}) {
-  const getStatusContent = () => {
-    if (seriesWinner) {
-      return {
-        title: seriesWinner === 'draw' ? 'Series Draw!' : `Player ${seriesWinner} Wins Series!`,
-        subtitle: `Final Score: X ${xWins} - ${oWins} O`,
-        color: 'text-primary-glow'
-      };
-    }
+function GameStatus({ currentPlayer, winner, gameOver, isRelocating, canPlaceNewToken, currentPlayerTokenCount, tokenLimit, gameMode, currentGame, xWins, oWins, seriesWinner, isComputerTurn, isComputerThinking }) {
+  let title = `Player ${currentPlayer}'s turn`
+  let subtitle = `Place token ${currentPlayerTokenCount + 1} of ${tokenLimit}`
+  let tone = currentPlayer === 'X' ? 'x' : 'o'
 
-    if (gameOver) {
-      if (winner === 'draw') return { title: "It's a Draw!", subtitle: "No moves left", color: 'text-white/80' };
-      return {
-        title: `Player ${winner} Wins!`,
-        subtitle: "Click New Game to play again",
-        color: winner === 'X' ? 'text-token-x' : 'text-token-o'
-      };
-    }
-
-    if (isComputerTurn) {
-      return {
-        title: "Computer's Turn",
-        subtitle: isComputerThinking ? "Thinking strategy..." : "Acting...",
-        color: "text-blue-300"
-      };
-    }
-
-    if (isRelocating) {
-      return {
-        title: "Relocation Phase",
-        subtitle: "Select a new square for your token",
-        color: "text-primary-accent"
-      };
-    }
-
-    if (!canPlaceNewToken) {
-      return {
-        title: "Token Limit Reached",
-        subtitle: "Select one of your tokens to move it",
-        color: "text-status-attention"
-      };
-    }
-
-    return {
-      title: `Player ${currentPlayer}'s Turn`,
-      subtitle: `Place token (${currentPlayerTokenCount + 1}/${tokenLimit})`,
-      color: currentPlayer === 'X' ? 'text-token-x' : 'text-token-o'
-    };
-  };
-
-  const content = getStatusContent();
+  if (seriesWinner) {
+    title = seriesWinner === 'draw' ? 'Series tied' : `Player ${seriesWinner} wins the series`
+    subtitle = `Final score · X ${xWins} — ${oWins} O`
+    tone = 'win'
+  } else if (gameOver) {
+    title = winner === 'draw' ? 'Round tied' : `Player ${winner} wins`
+    subtitle = gameMode > 1 ? 'Continue to the next round' : 'Ready for another match?'
+    tone = winner === 'O' ? 'o' : winner === 'X' ? 'x' : 'neutral'
+  } else if (isComputerTurn) {
+    title = 'Computer is thinking'
+    subtitle = isComputerThinking ? 'Reading the board…' : 'Choosing a move…'
+    tone = 'o'
+  } else if (isRelocating) {
+    title = `Shift Player ${currentPlayer}'s token`
+    subtitle = 'Choose a glowing adjacent space—or tap the token to cancel'
+    tone = 'shift'
+  } else if (!canPlaceNewToken) {
+    title = `Player ${currentPlayer}, make a shift`
+    subtitle = 'Select one of your movable tokens'
+    tone = 'shift'
+  }
 
   return (
-    <GlassCard className="mb-6 px-6 py-4 w-full text-center flex flex-col items-center justify-center min-h-[100px]">
-
-      {/* Series Score (Small Top) */}
-      {gameMode > 1 && (
-        <div className="text-xs uppercase tracking-widest text-blue-200/50 mb-1">
-          {seriesWinner ? 'Series Completed' : `Game ${currentGame} of ${gameMode} • Score: ${xWins}-${oWins}`}
-        </div>
-      )}
-
-      {/* Main Status */}
-      <div className={`text-2xl sm:text-3xl font-bold mb-1 transition-colors duration-300 drop-shadow-sm ${content.color}`}>
-        {content.title}
+    <section className={`status-panel tone-${tone}`} role="status" aria-live="polite" aria-atomic="true">
+      <div className="status-token"><Token type={currentPlayer} size="sm" /></div>
+      <div>
+        {gameMode > 1 && <div className="series-kicker">Round {currentGame} of {gameMode} · X {xWins} — {oWins} O</div>}
+        <h2>{title}</h2>
+        <p>{subtitle}</p>
       </div>
-
-      {/* Subtitle / Instruction */}
-      <div className="text-sm text-blue-100/70 font-light">
-        {content.subtitle}
-      </div>
-    </GlassCard>
-  );
+    </section>
+  )
 }
 
-export default GameStatus;
+export default GameStatus
