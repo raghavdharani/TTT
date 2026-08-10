@@ -5,7 +5,7 @@ export default {
     '\\.(css|less|scss|sass)$': 'identity-obj-proxy',
   },
   transform: {
-    '^.+\\.(js|jsx)$': 'babel-jest',
+    '^.+\\.(js|jsx)$': '<rootDir>/jest.transform.cjs',
   },
   testMatch: [
     '**/__tests__/**/*.(js|jsx)',
@@ -17,4 +17,3 @@ export default {
     '!src/setupTests.js',
   ],
 }
-
